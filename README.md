@@ -1,6 +1,6 @@
-# DSLR FUSION V1.0
+# DSLR FUSION V4.0
 Developed by Rez1
 
-Static browser photo editor. Open index.html locally or deploy to GitHub Pages. Upload all files at repository root, including .github/workflows/deploy.yml. In Settings > Pages select GitHub Actions. Push to main.
+Replace index.html, style.css, app.js and README.md in repository root. Keep working deploy.yml unchanged. Official icon embedded in HTML for compatibility with existing three-file workflow. No installable PWA or APK yet.
 
-Local pixel adjustments, six presets, edge-aware smoothing, sharpening, original comparison, center crop, JPG/PNG/WEBP export. 4K means 3840-pixel long edge (3840x2160 for 16:9). Upscaling uses browser interpolation, not AI. No face geometry edits or watermark. Noise reduction is approximate; AI segmentation, generative editing, lens blur, super resolution and APK are not implemented. Browser format and memory limits apply. No external dependencies or uploads.
+Local editing, 4K long-edge export, multicolor glass UI, optional browser FaceDetector (largest face only), manual soft original-pixel protection region, one-touch basic denoise and tonal enhancement. Protection is enabled by default and centered until positioned; it is not identity verification or AI segmentation. No external AI or super-resolution model.
