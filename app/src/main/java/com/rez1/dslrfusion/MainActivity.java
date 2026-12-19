@@ -18,21 +18,23 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final int PICK=10,SAVE=11, BG=0xff080d1d,WHITE=0xfff3f8ff,CYAN=0xff73eaff,GREEN=0xff39ff14;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private LinearLayout root,offline,online,workspace;
+    private LinearLayout root,offline,online,workspace,serverPanel;
     private ImageView preview;
-    private TextView status,dimensions,promptText,amountLabel,noiseLabel;
+    private TextView status,dimensions,promptText,amountLabel,noiseLabel,aiHeading,serverStatus;
     private EditText custom,endpoint,token;
-    private Button pick,enhance,generate,compare,export,reset,offlineTab,onlineTab;
-    private Spinner ratio,format;
+    private Button pick,enhance,generate,compare,export,reset,offlineTab,onlineTab,customTab,serverToggle,viewMaster;
+    private Spinner ratio,format,quality,renderSize,outputSize;
     private SeekBar amount,noise;
-    private CheckBox protect;
+    private CheckBox protect,rememberToken,identityProtect;
+    private CredentialStore credentials;
     private ProgressBar progress;
     private Uri original;
     private File generated;
     private Bitmap previewOriginal,previewEdited;
-    private boolean editingOnline=false,busy=false,showOriginal=false,edited=false;
+    private int mode=0; // 0: Master AI, 1: Custom AI, 2: Offline
+    private boolean busy=false,showOriginal=false,edited=false;
     private String master="",currentSourceLabel="";
-    private int sourceW,sourceH;
+    private int sourceW,sourceH,resultW,resultH;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
@@ -54,51 +56,70 @@ public class MainActivity extends Activity {
     private Spinner select(String... values){Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values);s.setAdapter(a);s.setBackground(glass(0xff254166,0xff172742,0xff5f8cbc,11));pad(s,10);return s;}
     private EditText field(String hint,int lines){EditText e=new EditText(this);e.setTextColor(WHITE);e.setHintTextColor(0xff9ab5d8);e.setHint(hint);e.setTextSize(14);e.setMinLines(lines);pad(e,12);e.setBackground(glass(0xff223353,0xff17223c,0xff6980b4,12));return e;}
     @Override public void onCreate(Bundle state){super.onCreate(state);
+        credentials=new CredentialStore(this);
+        File[] stale=getCacheDir().listFiles((dir,name)->name.startsWith("fusion-upload-")||name.startsWith("fusion-v6-"));if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
         try(InputStream in=getAssets().open("master-prompt.txt")){ByteArrayOutputStream buf=new ByteArrayOutputStream();byte[] chunk=new byte[1024];int len;while((len=in.read(chunk))!=-1)buf.write(chunk,0,len);master=new String(buf.toByteArray(),StandardCharsets.UTF_8);}catch(Exception e){master="Preserve original identity. Apply conservative cinematic enhancement.";}
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=column();pad(root,12);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff17294e,0xff0a1024,0xff23133b,BG}));
         scroll.addView(root);setContentView(scroll);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);ImageView brand=new ImageView(this);brand.setImageResource(com.rez1.dslrfusion.R.drawable.brand);header.addView(brand,new LinearLayout.LayoutParams(dp(70),dp(70)));
-        LinearLayout titles=column();titles.setPadding(dp(12),0,0,0);TextView title=text("DSLR FUSION",24,WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);titles.addView(text("PRO PHOTO STUDIO  •  V5.0",11,0xffaabfea));header.addView(titles);add(root,header,0);
-        offlineTab=button("◉  Offline Studio",0xff187c65,0xff174b44,0xff64ffc0,()->switchMode(false)); onlineTab=button("✦  Online AI Studio",0xff7c41b4,0xff482c76,0xffd4a7ff,()->switchMode(true));row(root,offlineTab,onlineTab);
+        LinearLayout titles=column();titles.setPadding(dp(12),0,0,0);TextView title=text("DSLR FUSION",24,WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);titles.addView(text("GENERATIVE AI STUDIO  •  V6.0",11,0xffaabfea));header.addView(titles);add(root,header,0);
+        onlineTab=button("✦ Master AI",0xff7950be,0xff392565,0xffd4a7ff,()->switchMode(0)); customTab=button("Custom AI",0xff953a78,0xff472b67,0xffffa1d8,()->switchMode(1)); offlineTab=button("Offline",0xff187c65,0xff174b44,0xff64ffc0,()->switchMode(2));row(root,onlineTab,customTab,offlineTab);
         workspace=panel(0xff263a66,0xff182544,0xff78a7ec);
         pick=button("+  Import photo",0xff226ca3,0xff433c91,0xff74edff,()->pickPhoto());add(workspace,pick,0);
         preview=new ImageView(this);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setAdjustViewBounds(false);preview.setBackground(glass(0xff101b32,0xff0b1225,0xff40567e,12));LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(255));ip.topMargin=dp(10);workspace.addView(preview,ip);
         dimensions=text("Select a photograph to begin",12,0xffa8bde3);dimensions.setGravity(Gravity.CENTER);add(workspace,dimensions,6);
         compare=button("Original / edited",0xff394b81,0xff253659,0xff9caeff,()->{showOriginal=!showOriginal;display();});reset=button("Reset edit",0xff803965,0xff482947,0xffffa3d9,()->resetPhoto());row(workspace,compare,reset);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.GONE);add(workspace,progress,7);
-        status=text("Ready · Offline processing stays on your device",12,0xffb9d4ec);add(workspace,status,7);add(root,workspace,12);
-        offline=panel(0xff165d51,0xff1a3447,0xff64ffc0);heading(offline,"Offline Master Prompt");
-        TextView intro=text("Your fixed portrait enhancement workflow — no internet.",12,WHITE);add(offline,intro,5);
-        promptText=text(master,12,0xffd1f5ef);promptText.setVisibility(View.GONE);add(offline,button("View master prompt",0xff226b65,0xff244b54,0xff90f8e3,()->promptText.setVisibility(promptText.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)),6);add(offline,promptText,6);
+        status=text("Import a photo to begin",12,0xffb9d4ec);add(workspace,status,7);add(root,workspace,12);
+        offline=panel(0xff165d51,0xff1a3447,0xff64ffc0);heading(offline,"Offline basic enhancement");
+        TextView intro=text("Local color and noise adjustments, not prompt-based generative AI.",12,WHITE);add(offline,intro,5);
+        
         amountLabel=text("Cinematic enhancement · 65%",13,WHITE);add(offline,amountLabel,9);amount=new SeekBar(this);amount.setMax(100);amount.setProgress(65);add(offline,amount,0);listen(amount,amountLabel,"Cinematic enhancement");
         noiseLabel=text("Noise reduction · 45%",13,WHITE);add(offline,noiseLabel,6);noise=new SeekBar(this);noise.setMax(100);noise.setProgress(45);add(offline,noise,0);listen(noise,noiseLabel,"Noise reduction");
         protect=new CheckBox(this);protect.setText("Gentle skin-tone protection");protect.setTextColor(WHITE);protect.setChecked(true);add(offline,protect,2);
         enhance=button("✦  Auto Enhance",0xff218e68,0xff245f67,0xff74ffac,()->enhance());add(offline,enhance,8);add(root,offline,12);
-        online=panel(0xff673278,0xff332454,0xffe4a5ff);heading(online,"Online Custom Prompt");
-        add(online,text("Requires internet and a configured HTTPS image-editing server. Your photo and prompt are sent only after confirmation. AI service may charge fees.",12,WHITE),6);
+        online=panel(0xff673278,0xff332454,0xffe4a5ff);
+        aiHeading=text("Master AI · Professional portrait",18,CYAN);aiHeading.setTypeface(null,Typeface.BOLD);add(online,aiHeading,0);
+        add(online,text("Cloud AI · Internet and service charges may apply",12,0xffe8d7ff),4);
         custom=field("Describe your desired photo edit…",3);custom.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);add(online,custom,8);
-        endpoint=field("https://your-server.example/edit",1);endpoint.setSingleLine();endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);endpoint.setText(getPreferences(MODE_PRIVATE).getString("endpoint",""));add(online,endpoint,8);
-        token=field("Server access token (session only)",1);token.setSingleLine();token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);add(online,token,8);
-        generate=button("✦  Apply custom prompt",0xff9e397d,0xff553f9c,0xffe5adff,()->confirmOnline());add(online,generate,8);add(root,online,12);
-        LinearLayout exp=panel(0xff67421e,0xff342a51,0xffffce76);heading(exp,"4K export");
+        generate=button("✦  Generate professional photo",0xffbd4e98,0xff4f48b5,0xffffc1ff,()->confirmOnline());add(online,generate,10);
+        promptText=text(master,12,0xfff0ddff);promptText.setVisibility(View.GONE);viewMaster=button("View preloaded master prompt",0xff60479e,0xff382b67,0xffd7b3ff,()->promptText.setVisibility(promptText.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));add(online,viewMaster,6);add(online,promptText,6);
+        identityProtect=new CheckBox(this);identityProtect.setText("Preserve original identity (custom mode)");identityProtect.setTextColor(WHITE);identityProtect.setChecked(true);add(online,identityProtect,3);
+        row(online,text("Render quality",12,WHITE),text("Native render size",12,WHITE));
+        quality=select("Extra high","High","Maximum");renderSize=select("Maximum detail","Balanced (2K)");row(online,quality,renderSize);
+        serverStatus=text("Server not configured",12,0xfff6c17a);add(online,serverStatus,5);
+        serverToggle=button("⚙  AI server settings",0xff3e548d,0xff29335c,0xff97c4ff,()->serverPanel.setVisibility(serverPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));add(online,serverToggle,5);
+        serverPanel=column();pad(serverPanel,8);
+        add(serverPanel,text("Enter your private HTTPS editing endpoint and backend access token. Never enter an OpenAI API key here.",12,WHITE),3);
+        endpoint=field("https://your-server.example/edit",1);endpoint.setSingleLine();endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);endpoint.setText(credentials.endpoint());add(serverPanel,endpoint,6);
+        token=field("Backend access token",1);token.setSingleLine();token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);token.setText(credentials.token());add(serverPanel,token,6);
+        rememberToken=new CheckBox(this);rememberToken.setText("Remember token securely on this device");rememberToken.setTextColor(WHITE);rememberToken.setChecked(!token.getText().toString().isEmpty());add(serverPanel,rememberToken,5);
+        row(serverPanel,button("Save settings",0xff176759,0xff254b71,0xff7affcb,()->saveSettings()),button("Forget",0xff714477,0xff452a5b,0xffffa9e3,()->{credentials.clear();endpoint.setText("");token.setText("");rememberToken.setChecked(false);updateServerStatus();}));
+        add(online,serverPanel,5);serverPanel.setVisibility(endpoint.getText().length()==0?View.VISIBLE:View.GONE);updateServerStatus();
+        add(root,online,12);
+        LinearLayout exp=panel(0xff67421e,0xff342a51,0xffffce76);heading(exp,"Download photo");
         add(exp,text("Crop / wallpaper ratio",12,WHITE),4);ratio=select("Original aspect ratio","Social 4:5","Square 1:1","Story 9:16","Phone wallpaper 9:20","Landscape 16:9");add(exp,ratio,4);
+        add(exp,text("Output resolution",12,WHITE),9);outputSize=select("4K · 3840 px long edge","Native result resolution");add(exp,outputSize,4);
         add(exp,text("File format",12,WHITE),9);format=select("JPG · 100%","PNG · lossless","WEBP · 100%");add(exp,format,4);
-        export=button("↓  Download 4K photo",0xff9b6329,0xff365a93,0xffffd780,()->savePicker());add(exp,export,10);
-        add(exp,text("3840-pixel long edge · center crop · no watermark. Enlarging cannot recover lost original detail.",12,0xffedd8b7),7);add(root,exp,12);
+        export=button("↓  Download photo",0xff9b6329,0xff365a93,0xffffd780,()->savePicker());add(exp,export,10);
+        add(exp,text("No watermark. Select native resolution to retain AI-generated pixels, or 4K long-edge export (resampling if needed). Other ratios use center crop.",12,0xffedd8b7),7);add(root,exp,12);
         TextView credit=text("Developed by Rez1",12,GREEN);credit.setGravity(Gravity.END);credit.setTypeface(null,Typeface.BOLD_ITALIC);credit.setShadowLayer(dp(5),0,dp(1),GREEN);add(root,credit,12);
-        switchMode(false);refresh();
+        switchMode(0);refresh();
     }
     private void listen(SeekBar bar,TextView label,String name){bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int x,boolean user){label.setText(name+" · "+x+"%");}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});}
-    private void switchMode(boolean on){if(busy)return;editingOnline=on;offline.setVisibility(on?View.GONE:View.VISIBLE);online.setVisibility(on?View.VISIBLE:View.GONE);offlineTab.setAlpha(on?.65f:1);onlineTab.setAlpha(on?1:.65f);}
-    private void refresh(){pick.setEnabled(!busy);offlineTab.setEnabled(!busy);onlineTab.setEnabled(!busy);boolean has=original!=null;compare.setEnabled(!busy&&previewEdited!=null);reset.setEnabled(!busy&&has);enhance.setEnabled(!busy&&has);generate.setEnabled(!busy&&has);export.setEnabled(!busy&&has&&edited);ratio.setEnabled(!busy);format.setEnabled(!busy);progress.setVisibility(busy?View.VISIBLE:View.GONE);}
-    private void working(String s){busy=true;status.setText(s);refresh();}
-    private void done(String s){if(isDestroyed())return;busy=false;status.setText(s);refresh();}
-    private void display(){preview.setImageBitmap(showOriginal||previewEdited==null?previewOriginal:previewEdited);dimensions.setText((showOriginal?"Original":edited?currentSourceLabel:"Original")+" · "+(edited&&!showOriginal&&generated!=null?"AI result preview":sourceW+" × "+sourceH+" source"));}
+    private void switchMode(int m){if(busy)return;mode=m;offline.setVisibility(m==2?View.VISIBLE:View.GONE);online.setVisibility(m==2?View.GONE:View.VISIBLE);custom.setVisibility(m==1?View.VISIBLE:View.GONE);identityProtect.setVisibility(m==1?View.VISIBLE:View.GONE);viewMaster.setVisibility(m==0?View.VISIBLE:View.GONE);promptText.setVisibility(View.GONE);aiHeading.setText(m==1?"Custom AI · Your prompt":"Master AI · Professional portrait");generate.setText(m==1?"✦  Generate custom edit":"✦  Generate professional photo");onlineTab.setAlpha(m==0?1:.65f);customTab.setAlpha(m==1?1:.65f);offlineTab.setAlpha(m==2?1:.65f);}
+    private boolean validEndpoint(String value){try{URL u=new URL(value);return "https".equals(u.getProtocol())&&!u.getHost().isEmpty()&&u.getUserInfo()==null&&u.getRef()==null&&u.getQuery()==null&&u.getPath().endsWith("/edit");}catch(Exception e){return false;}}
+    private void updateServerStatus(){boolean valid=validEndpoint(endpoint.getText().toString().trim())&&!token.getText().toString().trim().isEmpty();serverStatus.setText(valid?"Server settings ready · connection checked when generating":"Configure a private HTTPS backend once.");}
+    private void saveSettings(){if(busy)return;String u=endpoint.getText().toString().trim(),t=token.getText().toString().trim();if(!validEndpoint(u)||t.isEmpty()){serverStatus.setText("Enter HTTPS URL ending in /edit and your backend token.");return;}try{credentials.save(u,t,rememberToken.isChecked());updateServerStatus();serverPanel.setVisibility(View.GONE);}catch(Exception e){serverStatus.setText("Cannot securely remember token. Uncheck remember and retry.");}}
+    private void refresh(){pick.setEnabled(!busy);offlineTab.setEnabled(!busy);onlineTab.setEnabled(!busy);customTab.setEnabled(!busy);boolean has=original!=null;compare.setEnabled(!busy&&previewEdited!=null);reset.setEnabled(!busy&&has);enhance.setEnabled(!busy&&has);generate.setEnabled(!busy&&has);export.setEnabled(!busy&&has&&edited);ratio.setEnabled(!busy);format.setEnabled(!busy);outputSize.setEnabled(!busy);quality.setEnabled(!busy);renderSize.setEnabled(!busy);custom.setEnabled(!busy);serverToggle.setEnabled(!busy);endpoint.setEnabled(!busy);token.setEnabled(!busy);rememberToken.setEnabled(!busy);progress.setVisibility(busy?View.VISIBLE:View.GONE);}
+    private void working(String s){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);busy=true;status.setText(s);refresh();}
+    private void done(String s){if(isDestroyed())return;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);busy=false;status.setText(s);refresh();}
+    private void display(){preview.setImageBitmap(showOriginal||previewEdited==null?previewOriginal:previewEdited);dimensions.setText((showOriginal?"Original":edited?currentSourceLabel:"Original")+" · "+(edited&&!showOriginal&&generated!=null?resultW+" × "+resultH+" native AI output":sourceW+" × "+sourceH+" source"));}
     private void pickPhoto(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK);}
-    private Bitmap decode(Uri uri,int edge,boolean upsample) throws IOException {return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,src)->{int w=info.getSize().getWidth(),h=info.getSize().getHeight();int[] d=PixelEngine.dimensions(w,h,upsample?edge:Math.min(edge,Math.max(w,h)));decoder.setTargetSize(d[0],d[1]);decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);decoder.setMutableRequired(true);decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));});}
+    private Bitmap decode(Uri uri,int edge,boolean upsample) throws IOException {return ImageDecoder.decodeBitmap(("file".equals(uri.getScheme())?ImageDecoder.createSource(new File(uri.getPath())):ImageDecoder.createSource(getContentResolver(),uri)),(decoder,info,src)->{int w=info.getSize().getWidth(),h=info.getSize().getHeight();int[] d=PixelEngine.dimensions(w,h,upsample?edge:Math.min(edge,Math.max(w,h)));decoder.setTargetSize(d[0],d[1]);decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);decoder.setMutableRequired(true);decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));});}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
-        if(request==PICK){Uri uri=data.getData();working("Opening photograph…");worker.execute(()->{try{final int[] size=new int[2];Bitmap b=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(d,i,s)->{size[0]=i.getSize().getWidth();size[1]=i.getSize().getHeight();int[] dims=PixelEngine.dimensions(size[0],size[1],Math.min(1280,Math.max(size[0],size[1])));d.setTargetSize(dims[0],dims[1]);d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});runOnUiThread(()->{preview.setImageDrawable(null);releasePreviews();if(generated!=null)generated.delete();generated=null;original=uri;previewOriginal=b;sourceW=size[0];sourceH=size[1];edited=false;showOriginal=false;display();done("Photo ready. Choose an editing mode.");});}catch(Throwable e){error(e);}});}
+        if(request==PICK){Uri uri=data.getData();working("Opening photograph…");worker.execute(()->{try{final int[] size=new int[2];Bitmap b=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(d,i,s)->{size[0]=i.getSize().getWidth();size[1]=i.getSize().getHeight();int[] dims=PixelEngine.dimensions(size[0],size[1],Math.min(1280,Math.max(size[0],size[1])));d.setTargetSize(dims[0],dims[1]);d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});runOnUiThread(()->{preview.setImageDrawable(null);releasePreviews();if(generated!=null)generated.delete();generated=null;original=uri;previewOriginal=b;sourceW=size[0];sourceH=size[1];edited=false;showOriginal=false;display();done("Photo ready. Tap Generate professional photo.");});}catch(Throwable e){error(e);}});}
         else if(request==SAVE)exportTo(data.getData());
     }
     private void releasePreviews(){if(previewOriginal!=null)previewOriginal.recycle();if(previewEdited!=null)previewEdited.recycle();previewOriginal=previewEdited=null;}
@@ -113,24 +134,53 @@ public class MainActivity extends Activity {
         }return b;
     }
     private void enhance(){if(original==null||busy)return;float a=amount.getProgress()/100f,n=noise.getProgress()/100f;boolean k=protect.isChecked();Uri u=original;working("Enhancing locally…");worker.execute(()->{try{Bitmap b=process(decode(u,1280,false),a,n,k);runOnUiThread(()->{preview.setImageDrawable(null);if(previewEdited!=null)previewEdited.recycle();if(generated!=null)generated.delete();generated=null;previewEdited=b;appliedAmount=a;appliedNoise=n;appliedProtect=k;currentSourceLabel="Offline enhanced";edited=true;showOriginal=false;display();done("Local enhancement ready. Export at 4K.");});}catch(Throwable e){error(e);}});}
-    private void confirmOnline(){if(original==null||busy)return;String p=custom.getText().toString().trim(),url=endpoint.getText().toString().trim(),t=token.getText().toString();if(p.isEmpty()||!url.startsWith("https://")||t.isEmpty()){status.setText("Enter a custom prompt, HTTPS server URL and access token.");return;}
-        try{URL parsed=new URL(url);if(!"https".equals(parsed.getProtocol())||parsed.getHost().isEmpty()||parsed.getUserInfo()!=null)throw new Exception();}catch(Exception e){status.setText("Invalid HTTPS server URL.");return;}
-        new AlertDialog.Builder(this).setTitle("Send photo to online AI?").setMessage("This sends your selected photo and prompt to "+url+". The server may forward them to an AI provider and charge usage fees. Continue only if you trust this service.").setNegativeButton("Cancel",null).setPositiveButton("Send & edit",(d,w)->onlineEdit(p,url,t)).show();
+    private void confirmOnline(){
+        if(original==null||busy)return;
+        final String p=mode==0?master:custom.getText().toString().trim();
+        if(p.isEmpty()){status.setText("Enter a custom prompt first.");return;}
+        String url=endpoint.getText().toString().trim(),t=token.getText().toString().trim();
+        if(!validEndpoint(url)||t.isEmpty()){serverPanel.setVisibility(View.VISIBLE);status.setText("Set up your AI server first.");return;}
+        if(Math.max(sourceW,sourceH)>3L*Math.min(sourceW,sourceH)){status.setText("AI render supports ratios from 1:3 to 3:1. Crop the source first.");return;}
+        final String finalPrompt=mode==0?p+"\n\nKeep the scene, pose, every person's identity and expression natural. Remove visible digital noise and film grain where appropriate without plastic skin; preserve real detail. Apply authentic professional DSLR lighting and depth of field only when appropriate. Do not add text, logos, or watermarks.":p+(identityProtect.isChecked()?"\nPreserve each person's facial identity, proportions, and expressions unless the requested edit explicitly requires a change.":"");
+        final String q=new String[]{"xhigh","high","max"}[quality.getSelectedItemPosition()];
+        final String detail=renderSize.getSelectedItemPosition()==0?"maximum":"balanced";
+        final String editMode=mode==0?"master":"custom";
+        new AlertDialog.Builder(this).setTitle("Generate with cloud AI?")
+            .setMessage("Your selected photo and prompt will be sent to "+url+" and its AI provider. This is a paid API operation and may take several minutes. Identity may change; compare with the original before saving. No automatic retry will be made.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Generate",(d,w)->onlineEdit(finalPrompt,url,t,q,detail,editMode)).show();
     }
-    private void onlineEdit(String p,String url,String t){getPreferences(MODE_PRIVATE).edit().putString("endpoint",url).apply();working("Online AI editing…");Uri u=original;worker.execute(()->{File tmp=null;HttpURLConnection c=null;Bitmap input=null;try{
-        input=decode(u,1536,false);ByteArrayOutputStream jpeg=new ByteArrayOutputStream();if(!input.compress(Bitmap.CompressFormat.JPEG,95,jpeg))throw new IOException("Photo preparation failed");input.recycle();input=null;
-        String boundary="Fusion"+System.nanoTime();c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("POST");c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(300000);c.setDoOutput(true);c.setChunkedStreamingMode(8192);c.setRequestProperty("Authorization","Bearer "+t);c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
-        try(OutputStream o=c.getOutputStream()){o.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n"+p+"\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"image\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));jpeg.writeTo(o);o.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));}
-        int code=c.getResponseCode();if(code!=200)throw new IOException("Server returned HTTP "+code);String type=c.getContentType();if(type==null||!type.startsWith("image/"))throw new IOException("Expected image response");tmp=File.createTempFile("fusion-online-",".img",getCacheDir());try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[8192];long count=0;int len;while((len=in.read(buf))!=-1){count+=len;if(count>30L*1024*1024)throw new IOException("Response exceeds 30 MB");out.write(buf,0,len);}}
-        final File result=tmp;Bitmap b=decode(Uri.fromFile(result),1280,false);runOnUiThread(()->{preview.setImageDrawable(null);if(previewEdited!=null)previewEdited.recycle();if(generated!=null)generated.delete();generated=result;previewEdited=b;edited=true;currentSourceLabel="Online AI result";showOriginal=false;display();done("Online edit ready. Review identity before exporting.");});tmp=null;
-    }catch(Throwable e){error(e);}finally{if(c!=null)c.disconnect();if(input!=null)input.recycle();if(tmp!=null)tmp.delete();}});}
-    private void savePicker(){if(!edited||busy)return;int f=format.getSelectedItemPosition();String[] mime={"image/jpeg","image/png","image/webp"},ext={"jpg","png","webp"};Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime[f]);i.putExtra(Intent.EXTRA_TITLE,"DSLR-FUSION-4K-"+System.currentTimeMillis()+"."+ext[f]);startActivityForResult(i,SAVE);}
-    private void exportTo(Uri target){int f=format.getSelectedItemPosition(),r=ratio.getSelectedItemPosition();double[] ratios={0,.8,1,9d/16,9d/20,16d/9};Uri u=generated!=null?Uri.fromFile(generated):original;boolean local=generated==null;float a=appliedAmount,n=appliedNoise;boolean k=appliedProtect;working("Preparing 4K photo…");worker.execute(()->{Bitmap b=null,out=null;try{b=decode(u,3840,true);if(local)process(b,a,n,k);
-        if(r==0)out=b;else{int w=b.getWidth(),h=b.getHeight();double rw=ratios[r];int cw=w,ch=h;if(w/(double)h>rw)cw=Math.max(1,(int)Math.round(h*rw));else ch=Math.max(1,(int)Math.round(w/rw));int[] dims=PixelEngine.dimensions(cw,ch,3840);out=Bitmap.createBitmap(dims[0],dims[1],Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(out);cv.drawColor(Color.WHITE);cv.drawBitmap(b,new Rect((w-cw)/2,(h-ch)/2,(w-cw)/2+cw,(h-ch)/2+ch),new Rect(0,0,dims[0],dims[1]),new Paint(Paint.FILTER_BITMAP_FLAG));b.recycle();b=null;}
+    private String fieldPart(String boundary,String name,String value){return "--"+boundary+"\r\nContent-Disposition: form-data; name=\""+name+"\"\r\n\r\n"+value+"\r\n";}
+    private void onlineEdit(String p,String url,String t,String q,String detail,String editMode){
+        working("Generating with cloud AI… keep the app open.");Uri u=original;
+        worker.execute(()->{File tmp=null,upload=null;HttpURLConnection c=null;Bitmap input=null;try{
+            input=decode(u,3840,false);upload=File.createTempFile("fusion-upload-",".jpg",getCacheDir());
+            try(OutputStream jpeg=new FileOutputStream(upload)){if(!input.compress(Bitmap.CompressFormat.JPEG,98,jpeg))throw new IOException("Photo preparation failed");}
+            input.recycle();input=null;if(upload.length()>18L*1024*1024)throw new IOException("Photo exceeds upload limit; use a smaller source.");
+            String boundary="Fusion"+java.util.UUID.randomUUID().toString().replace("-","");
+            byte[] prefix=(fieldPart(boundary,"prompt",p)+fieldPart(boundary,"quality",q)+fieldPart(boundary,"detail",detail)+fieldPart(boundary,"mode",editMode)+"--"+boundary+"\r\nContent-Disposition: form-data; name=\"image\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+            byte[] suffix=("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8);
+            c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("POST");c.setInstanceFollowRedirects(false);c.setConnectTimeout(25000);c.setReadTimeout(600000);c.setDoOutput(true);c.setFixedLengthStreamingMode((long)prefix.length+upload.length()+suffix.length);c.setRequestProperty("Authorization","Bearer "+t);c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+            try(OutputStream o=c.getOutputStream();InputStream photo=new FileInputStream(upload)){o.write(prefix);byte[] buf=new byte[16384];int len;while((len=photo.read(buf))!=-1)o.write(buf,0,len);o.write(suffix);}
+            upload.delete();upload=null;
+            int code=c.getResponseCode();
+            if(code!=200){String error="Server HTTP "+code;try(InputStream e=c.getErrorStream()){if(e!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] chunk=new byte[512];int len;while(b.size()<1500&&(len=e.read(chunk))!=-1)b.write(chunk,0,len);org.json.JSONObject json=new org.json.JSONObject(new String(b.toByteArray(),StandardCharsets.UTF_8));error=json.optString("error",error);}}catch(Exception ignored){}throw new IOException(error);}
+            String type=c.getContentType();if(type==null||!type.startsWith("image/png"))throw new IOException("Expected PNG result from V6 AI server.");
+            tmp=File.createTempFile("fusion-v6-",".png",getCacheDir());
+            try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[16384];long count=0;int len;while((len=in.read(buf))!=-1){count+=len;if(count>40L*1024*1024)throw new IOException("Response exceeds 40 MB");out.write(buf,0,len);}}
+            final File result=tmp;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(result.getAbsolutePath(),bounds);
+            if(bounds.outWidth<1||bounds.outHeight<1||bounds.outWidth>3840||bounds.outHeight>3840)throw new IOException("Invalid AI output dimensions");
+            final int rw=bounds.outWidth,rh=bounds.outHeight;Bitmap b=decode(Uri.fromFile(result),1280,false);
+            runOnUiThread(()->{if(isDestroyed()){b.recycle();result.delete();return;}preview.setImageDrawable(null);if(previewEdited!=null)previewEdited.recycle();if(generated!=null)generated.delete();generated=result;previewEdited=b;resultW=rw;resultH=rh;edited=true;currentSourceLabel="Generative AI result";showOriginal=false;display();done("AI photo ready · "+rw+" × "+rh+". Compare identity before downloading.");});tmp=null;
+        }catch(Throwable e){error(e);}finally{if(c!=null)c.disconnect();if(input!=null)input.recycle();if(tmp!=null)tmp.delete();if(upload!=null)upload.delete();}});
+    }
+    private void savePicker(){if(!edited||busy)return;int f=format.getSelectedItemPosition();String[] mime={"image/jpeg","image/png","image/webp"},ext={"jpg","png","webp"};Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime[f]);i.putExtra(Intent.EXTRA_TITLE,"DSLR-FUSION-"+System.currentTimeMillis()+"."+ext[f]);startActivityForResult(i,SAVE);}
+    private void exportTo(Uri target){int f=format.getSelectedItemPosition(),r=ratio.getSelectedItemPosition();boolean nativeResolution=outputSize.getSelectedItemPosition()==1;int desiredEdge=nativeResolution?(generated!=null?Math.max(resultW,resultH):Math.min(3840,Math.max(sourceW,sourceH))):3840;double[] ratios={0,.8,1,9d/16,9d/20,16d/9};Uri u=generated!=null?Uri.fromFile(generated):original;boolean local=generated==null;float a=appliedAmount,n=appliedNoise;boolean k=appliedProtect;working("Preparing high-resolution photo…");worker.execute(()->{Bitmap b=null,out=null;try{if(!local&&nativeResolution&&r==0&&f==1){try(InputStream in=new FileInputStream(new File(u.getPath()));OutputStream o=getContentResolver().openOutputStream(target,"w")){if(o==null)throw new IOException("Cannot open destination");byte[] buf=new byte[16384];int count;while((count=in.read(buf))!=-1)o.write(buf,0,count);}runOnUiThread(()->done("Saved original AI PNG · "+resultW+" × "+resultH));return;}b=decode(u,desiredEdge,true);if(local)process(b,a,n,k);
+        if(r==0)out=b;else{int w=b.getWidth(),h=b.getHeight();double rw=ratios[r];int cw=w,ch=h;if(w/(double)h>rw)cw=Math.max(1,(int)Math.round(h*rw));else ch=Math.max(1,(int)Math.round(w/rw));int[] dims=PixelEngine.dimensions(cw,ch,nativeResolution?Math.max(cw,ch):3840);out=Bitmap.createBitmap(dims[0],dims[1],Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(out);cv.drawColor(Color.WHITE);cv.drawBitmap(b,new Rect((w-cw)/2,(h-ch)/2,(w-cw)/2+cw,(h-ch)/2+ch),new Rect(0,0,dims[0],dims[1]),new Paint(Paint.FILTER_BITMAP_FLAG));b.recycle();b=null;}
         Bitmap.CompressFormat fmt=f==1?Bitmap.CompressFormat.PNG:f==2?Bitmap.CompressFormat.WEBP:Bitmap.CompressFormat.JPEG;
         try(OutputStream o=getContentResolver().openOutputStream(target,"w")){if(o==null||!out.compress(fmt,100,o))throw new IOException("Unable to save file");}
-        int w=out.getWidth(),h=out.getHeight();runOnUiThread(()->done("Saved "+w+" × "+h+" · 4K long edge · no watermark"));
+        int w=out.getWidth(),h=out.getHeight();runOnUiThread(()->done("Saved "+w+" × "+h+" · no watermark"));
     }catch(Throwable e){error(e);}finally{if(out!=null&&!out.isRecycled())out.recycle();if(b!=null&&!b.isRecycled())b.recycle();}});}
     private void error(Throwable e){String msg=e instanceof OutOfMemoryError?"Insufficient memory. Close other apps and retry.":e.getMessage();runOnUiThread(()->done("Error: "+(msg==null?"Unable to process photo":msg)));}
+    @Override public void onBackPressed(){if(busy){new AlertDialog.Builder(this).setTitle("Processing in progress").setMessage("Keep the app open to receive your result. Leaving may discard it and does not necessarily cancel a paid AI operation.").setNegativeButton("Stay",null).setPositiveButton("Leave",(d,w)->finish()).show();}else super.onBackPressed();}
     @Override protected void onDestroy(){super.onDestroy();worker.shutdownNow();if(generated!=null)generated.delete();}
 }
