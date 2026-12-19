@@ -44,5 +44,8 @@ final class CredentialStore {
         }else ed.remove("token").remove("iv");
         ed.apply();
     }
+    boolean oneTapAllowed(String endpoint,String token){return ConsentPolicy.allowed(prefs.getString("one_tap_consent",""),endpoint,token);}
+    void grantOneTap(String endpoint,String token){String fingerprint=ConsentPolicy.fingerprint(endpoint,token);if(!fingerprint.isEmpty())prefs.edit().putString("one_tap_consent",fingerprint).apply();}
+    void revokeOneTap(){prefs.edit().remove("one_tap_consent").apply();}
     void clear(){prefs.edit().clear().apply();}
 }
