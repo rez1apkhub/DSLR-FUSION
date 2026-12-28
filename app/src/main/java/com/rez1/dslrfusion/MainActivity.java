@@ -64,8 +64,8 @@ public class MainActivity extends Activity {
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff17294e,0xff0a1024,0xff23133b,BG}));
         scroll.addView(root);setContentView(scroll);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);ImageView brand=new ImageView(this);brand.setImageResource(com.rez1.dslrfusion.R.drawable.brand);header.addView(brand,new LinearLayout.LayoutParams(dp(70),dp(70)));
-        LinearLayout titles=column();titles.setPadding(dp(12),0,0,0);TextView title=text("DSLR FUSION",24,WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);titles.addView(text("ONE CLICK AI STUDIO  •  V6.1",11,0xffaabfea));header.addView(titles);add(root,header,0);
-        onlineTab=button("✦ Master AI",0xff7950be,0xff392565,0xffd4a7ff,()->switchMode(0)); customTab=button("Custom AI",0xff953a78,0xff472b67,0xffffa1d8,()->switchMode(1)); offlineTab=button("Offline",0xff187c65,0xff174b44,0xff64ffc0,()->switchMode(2));row(root,onlineTab,customTab,offlineTab);
+        LinearLayout titles=column();titles.setPadding(dp(12),0,0,0);TextView title=text("DSLR FUSION",24,WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);titles.addView(text("ONLINE AI STUDIO  •  V7.0",11,0xffaabfea));header.addView(titles);add(root,header,0);
+        onlineTab=button("✦ Master AI",0xff7950be,0xff392565,0xffd4a7ff,()->switchMode(0)); customTab=button("Custom AI",0xff953a78,0xff472b67,0xffffa1d8,()->switchMode(1)); offlineTab=button("‹ Studios",0xff187c65,0xff174b44,0xff64ffc0,()->onBackPressed());row(root,onlineTab,customTab,offlineTab);
         workspace=panel(0xff263a66,0xff182544,0xff78a7ec);
         pick=button("+  Import photo",0xff226ca3,0xff433c91,0xff74edff,()->pickPhoto());add(workspace,pick,0);
         editAction=button("✦  ONE CLICK EDIT",0xffa64edc,0xff385fc2,0xffe0bdff,()->startOneClick());editAction.setTextSize(16);editAction.setTypeface(null,Typeface.BOLD);add(workspace,editAction,8);
@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
         add(root,offline,12);
         online=panel(0xff673278,0xff332454,0xffe4a5ff);
         aiHeading=text("Master AI · Professional portrait",18,CYAN);aiHeading.setTypeface(null,Typeface.BOLD);add(online,aiHeading,0);
-        add(online,text("Cloud AI · Internet and service charges may apply",12,0xffe8d7ff),4);
+        add(online,text("OpenAI image editing · Internet and service charges may apply",12,0xffe8d7ff),4);
         custom=field("Describe your desired photo edit…",3);custom.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);add(online,custom,8);
         promptText=text(master,12,0xfff0ddff);promptText.setVisibility(View.GONE);viewMaster=button("View preloaded master prompt",0xff60479e,0xff382b67,0xffd7b3ff,()->promptText.setVisibility(promptText.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));add(online,viewMaster,6);add(online,promptText,6);
         identityProtect=new CheckBox(this);identityProtect.setText("Preserve original identity (custom mode)");identityProtect.setTextColor(WHITE);identityProtect.setChecked(true);add(online,identityProtect,3);
@@ -109,11 +109,11 @@ public class MainActivity extends Activity {
         add(exp,text("File format",12,WHITE),9);format=select("JPG · 100%","PNG · lossless","WEBP · 100%");add(exp,format,4);
         export=button("↓  Download photo",0xff9b6329,0xff365a93,0xffffd780,()->savePicker());add(exp,export,10);
         add(exp,text("No watermark. Select native resolution to retain AI-generated pixels, or 4K long-edge export (resampling if needed). Other ratios use center crop.",12,0xffedd8b7),7);add(root,exp,12);
-        TextView credit=text("Developed by Rez1",12,GREEN);credit.setGravity(Gravity.END);credit.setTypeface(null,Typeface.BOLD_ITALIC);credit.setShadowLayer(dp(5),0,dp(1),GREEN);add(root,credit,12);
+        TextView credit=text("Developed by Md. Rezwanul Islam",12,GREEN);credit.setGravity(Gravity.END);credit.setTypeface(null,Typeface.BOLD_ITALIC);credit.setShadowLayer(dp(5),0,dp(1),GREEN);add(root,credit,12);
         switchMode(0);refresh();
     }
     private void listen(SeekBar bar,TextView label,String name){bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int x,boolean user){label.setText(name+" · "+x+"%");}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});}
-    private void switchMode(int m){if(busy)return;mode=m;offline.setVisibility(m==2?View.VISIBLE:View.GONE);online.setVisibility(m==2?View.GONE:View.VISIBLE);custom.setVisibility(m==1?View.VISIBLE:View.GONE);identityProtect.setVisibility(m==1?View.VISIBLE:View.GONE);viewMaster.setVisibility(m==0?View.VISIBLE:View.GONE);promptText.setVisibility(View.GONE);aiHeading.setText(m==1?"Custom AI · Your prompt":"Master AI · Professional portrait");editHint.setText(m==2?"Offline enhancement · No internet":m==1?"Custom prompt · Cloud AI":"Master Prompt · Cloud AI");editAction.setText("✦  ONE CLICK EDIT");onlineTab.setAlpha(m==0?1:.65f);customTab.setAlpha(m==1?1:.65f);offlineTab.setAlpha(m==2?1:.65f);}
+    private void switchMode(int m){if(busy)return;mode=m;offline.setVisibility(m==2?View.VISIBLE:View.GONE);online.setVisibility(m==2?View.GONE:View.VISIBLE);custom.setVisibility(m==1?View.VISIBLE:View.GONE);identityProtect.setVisibility(m==1?View.VISIBLE:View.GONE);viewMaster.setVisibility(m==0?View.VISIBLE:View.GONE);promptText.setVisibility(View.GONE);aiHeading.setText(m==1?"Custom AI · Your prompt":"Master AI · Professional portrait");editHint.setText(m==2?"Offline enhancement · No internet":m==1?"Custom prompt · Cloud AI":"Master Prompt · Cloud AI");editAction.setText("✦  ONE CLICK EDIT");onlineTab.setAlpha(m==0?1:.65f);customTab.setAlpha(m==1?1:.65f);offlineTab.setAlpha(1f);}
     private boolean validEndpoint(String value){try{URL u=new URL(value);return "https".equals(u.getProtocol())&&!u.getHost().isEmpty()&&u.getUserInfo()==null&&u.getRef()==null&&u.getQuery()==null&&u.getPath().endsWith("/edit");}catch(Exception e){return false;}}
     private void updateServerStatus(){boolean valid=validEndpoint(endpoint.getText().toString().trim())&&!token.getText().toString().trim().isEmpty();serverStatus.setText(valid?(credentials.oneTapAllowed(endpoint.getText().toString().trim(),token.getText().toString().trim())?"Server ready · One-click consent enabled":"Server settings ready · Confirmation required"):"Configure a private HTTPS backend once.");}
     private void saveSettings(){if(busy)return;String u=endpoint.getText().toString().trim(),t=token.getText().toString().trim();if(!validEndpoint(u)||t.isEmpty()){serverStatus.setText("Enter HTTPS URL ending in /edit and your backend token.");return;}try{credentials.save(u,t,rememberToken.isChecked());updateServerStatus();serverPanel.setVisibility(View.GONE);}catch(Exception e){serverStatus.setText("Cannot securely remember token. Uncheck remember and retry.");}}
@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         }return b;
     }
     private void enhance(){if(original==null||busy)return;float a=amount.getProgress()/100f,n=noise.getProgress()/100f;boolean k=protect.isChecked();Uri u=original;working("Enhancing locally…");worker.execute(()->{try{Bitmap b=process(decode(u,1280,false),a,n,k);runOnUiThread(()->{if(isDestroyed()){b.recycle();return;}preview.setImageDrawable(null);if(previewEdited!=null)previewEdited.recycle();if(generated!=null)generated.delete();generated=null;previewEdited=b;appliedAmount=a;appliedNoise=n;appliedProtect=k;currentSourceLabel="Offline enhanced";edited=true;showOriginal=false;display();done("Local enhancement ready. Review your result.");showResultPreview();});}catch(Throwable e){error(e);}});}
-    private void startOneClick(){if(original==null||busy)return;if(mode==2)enhance();else confirmOnline();}
+    private void startOneClick(){if(original==null||busy)return;confirmOnline();}
     private void confirmOnline(){
         if(original==null||busy)return;
         final String p=mode==0?master:custom.getText().toString().trim();

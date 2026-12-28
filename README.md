@@ -1,21 +1,36 @@
-# DSLR FUSION V6.1 — One Click AI & Photo Preview
-Developed by Rez1
+# DSLR FUSION V7.0 — Dual Studio Pro
+Developed by Md. Rezwanul Islam
 
-## V6.1 upgrade
-1. Import a photograph. Master AI is selected by default. The prominent **ONE CLICK EDIT** button is beside the photo import action, before advanced settings.
-2. Tap One Click Edit. Offline mode edits immediately. Cloud mode requires a configured V6 backend and internet. On first use, review the upload/paid API warning. Explicitly check the option to allow future one-click edits for the same server and token, if desired. Only a user's Edit button tap starts an upload; importing a photo never uploads it. The saved consent is scoped to the chosen server and token and can be revoked in AI Server Settings.
-3. Follow actual processing stages (preparation, upload, AI editing, response, preview). No fabricated percentage. The button is disabled while processing.
-4. On a successful edit, the app automatically opens a dedicated full-screen **Photo Preview** for both cloud and offline results.
-5. Edited and Original buttons display each photo separately. Compare offers a draggable wipe/accessible slider (original left, edited right). Images independently fit the screen; framing may differ if AI modifies the aspect or composition. In single-photo mode, pinch or double-tap to zoom; drag while zoomed to pan. The preview is bounded to 1280 pixels for phone memory performance, not a 1:1 inspection of native 4K pixels.
-6. Download 4K saves a high-quality JPG using the result's original aspect ratio (3840 px long edge), resampling if needed. For cloud edits, Save native AI PNG preserves the returned image bytes. The system save dialog still asks for a file destination. After saving or canceling, return to the result preview. Close preview to configure other ratios/PNG/WebP in the editor. Tap the result thumbnail or Open result preview to reopen without paying for a new edit.
+Native Android photo editor (Android 9+, arm-independent Java). A new home screen separates two independent studios. Original application ID, icon, Master Prompt and private AI gateway protocol retained.
+
+## 1. Online AI Studio
+- Import a photograph, choose Master AI (preloaded, verbatim identity-preserving cinematic portrait prompt) or Custom AI (your own prompt), and tap ONE CLICK EDIT.
+- On first use, configure your private HTTPS gateway and explicitly authorize sending the photo and prompt. Optional saved one-tap consent is scoped to the server and token and can be revoked. Import alone never uploads.
+- The backend submits genuine image-editing requests to OpenAI's GPT-Image-2.6 Sunburst by default; no filter is passed off as AI, no automatic retry, and provider errors are displayed. Default extra-high quality; High and Maximum are selectable. The model, provider availability and API entitlement determine actual output.
+- On success, full-screen Photo Preview opens automatically: Edited, Original, Compare (split slider), pinch/double tap to zoom and pan. Reopen without generating again.
+- 4K long-edge export (3840 pixels), native AI PNG option, JPG/PNG/WEBP, social media and phone-wallpaper crop ratios. Native image may be smaller than 4K depending on aspect ratio/provider limits; resampling does not recover missing photographic detail.
+- This mode requires internet, a working private backend and an active OpenAI API project. API/hosting costs may apply independently of ChatGPT Plus. Gemini is not integrated in V7.0. AI may alter identity or details despite the prompt; inspect before downloading.
+
+## 2. Offline Pro Studio
+No server, account, internet connection or cloud AI needed. Choose a locally available photo and adjust it in seven tool groups:
+- Light: exposure, brightness, contrast, highlights, shadows, HDR-style tone, whites, blacks.
+- Color / HSL: saturation, vibrance, warmth, tint, hue, saturation and luminance for a selected range (one HSL range at a time).
+- Tone curves: master, red, green and blue three-point curves.
+- Detail / Portrait: edge-aware noise reduction, sharpness, clarity, skin-color protection heuristic.
+- DSLR Focus: manually position the focus by tapping the preview or using sliders; adjust simulated bokeh, radius and edge softness. Radial blur, not semantic subject segmentation.
+- Effects: cinematic split tone, vignette, film fade, black-and-white blend.
+- Crop / Geometry: centered crop presets, 90-degree rotation, horizontal/vertical flip and perspective sliders.
+
+Ten photography presets (including Original), non-destructive edit recipes, bounded undo/redo, reset, debounced live preview and full-screen before/after comparison.
+Review Result → Download 4K JPG or Export Photo → choose 4K, 2K or source-crop size (capped at 3840), JPG (quality 100), PNG, WEBP. The original file is reopened for final rendering, not the low-resolution preview. On low-heap phones the input decoder may reduce size to prevent excessive memory pressure; output remains the requested long-edge resolution. No watermark. Editing does not overwrite the original photo. Edits are session-based; save before leaving the studio. The current engine does not provide generative editing, neural super-resolution, precise AI foreground masks, or DSLR camera hardware emulation. Very noisy or low-resolution inputs cannot be guaranteed to become perfectly noise-free or recover fine detail.
 
 ## GitHub APK build
-Extract this ZIP and replace all project files at repository root, including hidden .github/workflows/android.yml. Commit to main, then Actions → Build DSLR FUSION Android APK. Download DSLR-FUSION-V6.1-APK after the build succeeds. This is a source package, not a compiled APK. A debug APK signed by a different runner may require uninstalling the prior app; save photos first. Uninstalling removes server configuration and consent.
+Extract this ZIP and replace the project files at repository root, including hidden .github/workflows/android.yml. Commit to main, then Actions → Build DSLR FUSION Android APK. Download **DSLR-FUSION-V7.0-APK** after the build succeeds. This is a source package; an APK has not been compiled in this workspace. Existing applicationId com.rez1.dslrfusion; versionCode 70. An APK signed by a different debug key may require uninstalling the existing app (save photos and backend settings first).
 
 ## Cloud backend
-The existing V6.0 backend protocol is **unchanged**. If your V6.0 backend is deployed and operational, no redeployment is required. On a fresh setup see online-backend/README.md. A private HTTPS backend and active OpenAI API project/billing/model access are still required for Master AI and Custom AI; native Android UI does not make cloud generation free or permit offline prompt editing. No OpenAI API key goes in the APK. API processing may alter faces; use Original/Compare before saving. No automatic retries.
-
-Offline remains basic local color/noise enhancement; no generative AI. Original master prompt and approved icon are unchanged. Same application ID and encrypted backend token storage, versionCode 61.
+Existing V6.0 backend protocol is unchanged. If your current backend is deployed and working, no redeployment is required. For a fresh setup, read online-backend/README.md. Keep the API key server-side, never in an APK or public GitHub repo. For personal use, configure a private access token, usage budgets and limits. The provider model and supported quality/size options are documented at:
+- https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
+- https://developers.openai.com/api/docs/guides/image-generation
 
 ## Validation
-See TEST-REPORT.md. Local JVM tests and equivalent source syntax parsing, backend mocked test suite, XML/YAML and ZIP validation were run. No Android SDK/emulator or live generative service was available in this workspace; actual compilation, touch interaction and Nubia A76 device memory/runtime testing require GitHub/device verification.
+See TEST-REPORT.md. Pure Java tests, Android Java syntax parsing, mocked gateway tests, project configuration and archive checks have been run. No SDK, emulator, live provider credentials or Nubia A76 device were available here. Real Android compilation, UI checks, performance and AI photo result quality still require verification.
